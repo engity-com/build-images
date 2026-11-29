@@ -101,9 +101,20 @@ parse_package_records() {
                 architecture = package_name
                 sub(/^.*:/, "", architecture)
             } else {
-                architecture = $0
-                sub(/^.*\[/, "", architecture)
-                sub(/\].*$/, "", architecture)
+                resolution = $0
+                sub(/^[^(]*\(/, "", resolution)
+                sub(/\).*/, "", resolution)
+                last_open = 0
+                for (i = 1; i <= length(resolution); i++) {
+                    if (substr(resolution, i, 1) == "[") {
+                        last_open = i
+                    }
+                }
+                if (!last_open || substr(resolution, length(resolution), 1) != "]") {
+                    print "unable to parse architecture from apt record: " $0 > "/dev/stderr"
+                    exit 1
+                }
+                architecture = substr(resolution, last_open + 1, length(resolution) - last_open - 1)
             }
 
             sub(/:.*/, "", package_name)
@@ -112,7 +123,8 @@ parse_package_records() {
             sub(/^.*\(/, "", version)
             sub(/ .*/, "", version)
 
-            if (architecture == $0 || version == $0 || package_name == "") {
+            if (architecture == "" || version == "" || package_name == "") {
+                print "unable to parse package record from apt output: " $0 > "/dev/stderr"
                 exit 1
             }
             print package_name "|" architecture "|" version
